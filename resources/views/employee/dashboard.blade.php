@@ -62,7 +62,7 @@
                 <tr>
                     <td><strong>{{ $item->kegiatan?->nama_kegiatan ?: 'Kegiatan dihapus' }}</strong></td>
                     <td>{{ $item->dibuat_pada?->format('d M Y H:i') ?: '—' }}</td>
-                    <td><span class="badge {{ $item->status === 'Ditolak' ? 'badge-danger' : (in_array($item->status, ['Perlu Diperbaiki', 'perlu_diperbaiki']) ? 'badge-warning' : 'badge-success') }}">{{ $item->status }}</span></td>
+                    <td><span class="badge {{ $item->badge_class }}">{{ $item->status }}</span></td>
                 </tr>
             @empty
                 <tr><td colspan="3" class="empty">Belum ada laporan. Klik <strong>Kirim Laporan</strong> untuk mulai mengisi kegiatan.</td></tr>

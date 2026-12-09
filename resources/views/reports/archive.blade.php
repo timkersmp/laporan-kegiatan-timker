@@ -28,7 +28,7 @@
                     <td>{{ $item->petugas?->nip ?: '—' }}</td>
                     <td>{{ $item->dibuat_pada?->format('d M Y H:i') ?: '—' }}</td>
                     <td>
-                        <span class="badge {{ $item->status === 'Ditolak' ? 'badge-danger' : (in_array($item->status, ['Perlu Diperbaiki', 'perlu_diperbaiki']) ? 'badge-warning' : 'badge-success') }}">{{ $item->status }}</span>
+                        <span class="badge {{ $item->badge_class }}">{{ $item->status }}</span>
                         @if($item->catatan_admin)<small class="table-note">{{ $item->catatan_admin }}</small>@endif
                     </td>
                     <td>@if($item->lampiran)<a href="{{ route('reports.attachment', $item) }}" target="_blank" rel="noopener">Lihat</a>@else—@endif</td>
@@ -43,7 +43,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="9" class="empty">Belum ada laporan yang disetujui.</td></tr>
+                <tr><td colspan="9" class="empty">Belum ada laporan.</td></tr>
             @endforelse
             </tbody>
         </table>

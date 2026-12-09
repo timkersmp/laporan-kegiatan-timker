@@ -17,7 +17,7 @@ class DatabaseSeeder extends Seeder
             'nama' => 'Administrator', 'role' => 'admin_biasa', 'password' => Hash::make('admin123'),
         ]);
         Admin::firstOrCreate(['username' => 'verifikator'], [
-            'nama' => 'Karyawan', 'role' => 'verifikator', 'password' => Hash::make('admin123'),
+            'nama' => 'Verifikator', 'role' => 'verifikator', 'password' => Hash::make('admin123'),
         ]);
 
         $petugasList = [
@@ -59,7 +59,7 @@ class DatabaseSeeder extends Seeder
             'petugas_id' => $petugas[0]->id,
             'isi_laporan' => 'Sosialisasi berjalan lancar. Hadir 45 peserta dari berbagai sekolah di wilayah Bandung.',
         ], [
-            'status' => 'Menunggu Verifikasi',
+            'status' => Laporan::STATUS_MENUNGGU,
             'dibuat_pada' => now(),
         ]);
 
@@ -68,8 +68,18 @@ class DatabaseSeeder extends Seeder
             'petugas_id' => $petugas[1]->id,
             'isi_laporan' => 'Monitoring lapangan selesai. Temuan dan rekomendasi sudah dicatat pada formulir kegiatan.',
         ], [
-            'status' => 'Disetujui',
+            'status' => Laporan::STATUS_LENGKAP,
             'catatan_admin' => 'Laporan sudah diverifikasi.',
+            'dibuat_pada' => now(),
+        ]);
+
+        Laporan::firstOrCreate([
+            'kegiatan_id' => $kegiatan[2]->id,
+            'petugas_id' => $petugas[2]->id,
+            'isi_laporan' => 'Evaluasi laporan kegiatan sekolah sudah dilakukan, namun rincian temuan belum dilampirkan.',
+        ], [
+            'status' => Laporan::STATUS_DITOLAK,
+            'catatan_admin' => 'Mohon lampirkan rincian temuan dan rekomendasi, lalu kirim ulang laporan.',
             'dibuat_pada' => now(),
         ]);
     }

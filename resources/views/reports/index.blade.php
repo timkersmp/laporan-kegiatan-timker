@@ -17,7 +17,7 @@
 <article class="card panel report">
     <div class="card-header">
         <h2>{{ $item->kegiatan?->nama_kegiatan ?: 'Kegiatan dihapus' }}</h2>
-        <span class="badge {{ in_array($item->status, ['Ditolak']) ? 'badge-danger' : (in_array($item->status, ['Perlu Diperbaiki', 'perlu_diperbaiki']) ? 'badge-warning' : 'badge-success') }}">{{ $item->status }}</span>
+        <span class="badge {{ $item->badge_class }}">{{ $item->status }}</span>
     </div>
     <div class="card-body">
         <div class="report-top">
@@ -27,12 +27,31 @@
         @if($item->lampiran)
             <p><a href="{{ route('reports.attachment', $item) }}" target="_blank" rel="noopener"><i class="bx bx-paperclip"></i> Lihat lampiran</a></p>
         @endif
+        @if($item->catatan_admin)
+            <p class="table-note"><strong>Catatan admin:</strong> {{ $item->catatan_admin }}</p>
+        @endif
+        @if($item->riwayat->isNotEmpty())
+            <details class="report-history">
+                <summary><i class="bx bx-history"></i> Riwayat verifikasi ({{ $item->riwayat->count() }})</summary>
+                <ul>
+                    @foreach($item->riwayat as $log)
+                        <li>
+                            <strong>{{ $log->status_baru }}</strong>
+                            @if($log->status_lama)<span>dari {{ $log->status_lama }}</span>@endif
+                            <span>· {{ $log->diubah_oleh ?: 'Sistem' }} · {{ $log->created_at?->format('d M Y H:i') }}</span>
+                            @if($log->catatan)<small class="table-note">{{ $log->catatan }}</small>@endif
+                        </li>
+                    @endforeach
+                </ul>
+            </details>
+        @endif
         <form class="review-form" method="post" action="{{ route('reports.review', $item) }}">
             @csrf @method('patch')
             <label>Status
                 <select name="status">
-                    <option value="Lengkap" @selected(in_array($item->status, ['Lengkap','disetujui']))>Lengkap / Disetujui</option>
-                    <option value="Perlu Diperbaiki" @selected(in_array($item->status, ['Perlu Diperbaiki','perlu_diperbaiki']))>Perlu diperbaiki</option>
+                    <option value="Lengkap" @selected($item->status === 'Lengkap')>Lengkap / Disetujui</option>
+                    <option value="Perlu Diperbaiki" @selected($item->status === 'Perlu Diperbaiki')>Perlu diperbaiki</option>
+                    <option value="Ditolak" @selected($item->status === 'Ditolak')>Ditolak</option>
                 </select>
             </label>
             <label>Catatan <small>Wajib jika laporan perlu diperbaiki atau ditolak</small>
@@ -46,6 +65,6 @@
     </div>
 </article>
 @empty
-<section class="card panel empty"><i class="bx bx-inbox" style="font-size:34px;display:block;margin-bottom:8px;color:var(--muted)"></i>Belum ada laporan yang menunggu verifikasi.</section>
+<section class="card panel empty"><i class="bx bx-inbox" style="font-size:34px;display:block;margin-bottom:8px;color:var(--muted)"></i>Belum ada laporan yang perlu ditindaklanjuti.</section>
 @endforelse
 @endsection

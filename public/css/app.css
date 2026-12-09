@@ -514,6 +514,14 @@ td form { margin: 0; }
 .table-search input { margin: 0; padding-left: 36px; background: #fafafd; }
 .table-note { display: block; max-width: 320px; margin-top: 5px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 
+.report-history { margin: 10px 0 14px; border: 1px solid var(--border); border-radius: 10px; background: #fafafd; }
+.report-history summary { display: flex; align-items: center; gap: 7px; padding: 10px 14px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--primary-dark); }
+.report-history ul { margin: 0; padding: 0 14px 12px; list-style: none; }
+.report-history li { padding: 8px 0; border-top: 1px solid #ededf4; font-size: 13px; color: var(--text); }
+.report-history li:first-child { border-top: 0; }
+.report-history li span { color: var(--muted); font-size: 12px; }
+.report-history li .table-note { max-width: none; }
+
 .account-actions, .review-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 
 /* ---------- Badges ---------- */

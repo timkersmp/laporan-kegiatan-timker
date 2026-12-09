@@ -29,35 +29,45 @@ class PortalController extends Controller
     public function login(Request $request)
     {
         $input = $request->validate([
-            'role' => ['required', Rule::in(['admin', 'karyawan'])],
+            'role' => ['required', Rule::in(['admin', 'verifikator', 'karyawan'])],
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
         ]);
 
         if ($input['role'] === 'admin') {
             $admin = Admin::where('username', $input['username'])->where('role', 'admin_biasa')->first();
-            if ($admin && ($admin->status ?? 'aktif') === 'aktif' && $this->passwordMatches($input['password'], $admin->password)) {
+            if ($admin && ($admin->status ?? 'aktif') === 'aktif' && $this->attemptCredentials($admin, $input['password'])) {
                 $request->session()->regenerate();
                 $request->session()->put(['user_id' => $admin->id, 'role' => 'admin_biasa', 'name' => $admin->nama, 'username' => $admin->username]);
                 return redirect()->route('dashboard');
             }
+        } elseif ($input['role'] === 'verifikator') {
+            $verifikator = Admin::where('username', $input['username'])->where('role', 'verifikator')->first();
+            if ($verifikator && ($verifikator->status ?? 'aktif') === 'aktif' && $this->attemptCredentials($verifikator, $input['password'])) {
+                $request->session()->regenerate();
+                $request->session()->put(['user_id' => $verifikator->id, 'role' => 'verifikator', 'name' => $verifikator->nama, 'username' => $verifikator->username]);
+                return redirect()->route('reports.index');
+            }
         } else {
-            $karyawan = Admin::where('username', $input['username'])->where('role', 'verifikator')->first();
-            if ($karyawan && ($karyawan->status ?? 'aktif') === 'aktif' && $this->passwordMatches($input['password'], $karyawan->password)) {
-                // Accounts created under the former "verifikator" role now use the Karyawan workspace.
-                $petugas = Petugas::firstOrNew(['username' => $karyawan->username]);
-                $petugas->fill([
-                    'nama' => $karyawan->nama,
-                    'nip' => $karyawan->nip,
-                    'password' => $karyawan->password,
-                ]);
-                $petugas->save();
+            // Karyawan/petugas selalu punya akun di tabel petugas.
+            $petugas = Petugas::where('username', $input['username'])->first();
+            if ($petugas && $this->attemptCredentials($petugas, $input['password'])) {
                 $request->session()->regenerate();
                 $request->session()->put(['user_id' => $petugas->id, 'role' => 'petugas', 'name' => $petugas->nama, 'username' => $petugas->username]);
                 return redirect()->route('employee.dashboard');
             }
-            $petugas = Petugas::where('username', $input['username'])->first();
-            if ($petugas && $this->passwordMatches($input['password'], $petugas->password)) {
+
+            // Kompatibilitas akun lama: karyawan yang dulu tersimpan di tabel
+            // admin dengan peran "verifikator" tetap bisa masuk.
+            $legacy = Admin::where('username', $input['username'])->where('role', 'verifikator')->first();
+            if ($legacy && ($legacy->status ?? 'aktif') === 'aktif' && $this->attemptCredentials($legacy, $input['password'])) {
+                $petugas = Petugas::firstOrNew(['username' => $legacy->username]);
+                $petugas->fill([
+                    'nama' => $legacy->nama,
+                    'nip' => $legacy->nip,
+                    'password' => $legacy->password,
+                ]);
+                $petugas->save();
                 $request->session()->regenerate();
                 $request->session()->put(['user_id' => $petugas->id, 'role' => 'petugas', 'name' => $petugas->nama, 'username' => $petugas->username]);
                 return redirect()->route('employee.dashboard');
@@ -67,12 +77,32 @@ class PortalController extends Controller
         return back()->withInput($request->only('username', 'role'))->with('error', 'Username, password, atau peran tidak sesuai.');
     }
 
-    private function passwordMatches(string $plain, ?string $stored): bool
+    /**
+     * Cocokkan password. Password lama yang masih tersimpan polos otomatis
+     * di-hash ulang setelah berhasil login (temuan nomor 3).
+     */
+    private function attemptCredentials($account, string $plain): bool
     {
-        if (!$stored) return false;
-        return (str_starts_with($stored, '$2y$') || str_starts_with($stored, '$argon2'))
-            ? Hash::check($plain, $stored)
-            : hash_equals($stored, $plain);
+        if (!$account || !$account->password) return false;
+
+        $stored = $account->password;
+
+        if ($this->isHashed($stored)) {
+            return Hash::check($plain, $stored);
+        }
+
+        if (!hash_equals($stored, $plain)) {
+            return false;
+        }
+
+        $account->forceFill(['password' => Hash::make($plain)])->save();
+
+        return true;
+    }
+
+    private function isHashed(?string $stored): bool
+    {
+        return is_string($stored) && preg_match('/^\$(2[aby]|argon2i?d?)\$/', $stored) === 1;
     }
 
     public function logout(Request $request)
@@ -87,7 +117,7 @@ class PortalController extends Controller
         if ($request->session()->get('role') === 'petugas') return redirect()->route('employee.dashboard');
         return view('dashboard', [
             'totalPetugas' => Petugas::count(), 'totalKegiatan' => Kegiatan::count(),
-            'totalLaporan' => Laporan::count(), 'totalMenunggu' => Laporan::whereIn('status', ['Menunggu Verifikasi', 'menunggu_verifikasi', 'Belum Diverifikasi'])->count(),
+            'totalLaporan' => Laporan::count(), 'totalMenunggu' => Laporan::pending()->count(),
         ]);
     }
 
@@ -189,8 +219,10 @@ class PortalController extends Controller
     public function reports()
     {
         return view('reports.index', [
-            'laporan' => Laporan::with(['petugas', 'kegiatan'])
-                ->whereIn('status', ['Menunggu Verifikasi', 'menunggu_verifikasi', 'Belum Diverifikasi'])
+            // Menunggu, perlu diperbaiki, DAN ditolak tetap tampil agar admin
+            // tidak kehilangan jejak laporan yang dikembalikan.
+            'laporan' => Laporan::with(['petugas', 'kegiatan', 'riwayat'])
+                ->open()
                 ->latest('dibuat_pada')->get(),
         ]);
     }
@@ -198,8 +230,8 @@ class PortalController extends Controller
     public function reportArchive()
     {
         return view('reports.archive', [
+            // Arsip menampilkan seluruh laporan dari semua status.
             'laporan' => Laporan::with(['petugas', 'kegiatan'])
-                ->whereIn('status', ['Lengkap', 'disetujui'])
                 ->latest('dibuat_pada')->get(),
         ]);
     }
@@ -218,17 +250,26 @@ class PortalController extends Controller
             'lokasi_kegiatan' => ['required', 'string', 'max:255'],
             'petugas_id' => ['required', 'integer', 'exists:petugas,id'],
             'isi_laporan' => ['required', 'string', 'min:10'],
-            'status' => ['required', Rule::in(['Menunggu Verifikasi', 'Lengkap', 'Perlu Diperbaiki', 'Ditolak', 'disetujui', 'perlu_diperbaiki'])],
-            'catatan_admin' => [Rule::requiredIf(in_array($request->input('status'), ['Perlu Diperbaiki', 'perlu_diperbaiki', 'Ditolak'], true)), 'nullable', 'string', 'max:5000'],
+            'status' => ['required', Rule::in(Laporan::STATUSES)],
+            'catatan_admin' => [Rule::requiredIf(in_array(Laporan::normalizeStatus($request->input('status')), [Laporan::STATUS_PERLU_DIPERBAIKI, Laporan::STATUS_DITOLAK], true)), 'nullable', 'string', 'max:5000'],
             'lampiran_file' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,doc,docx'],
             'hapus_lampiran' => ['nullable', 'boolean'],
         ]);
+
+        $oldStatus = $laporan->status;
+        $oldNote = $laporan->catatan_admin;
+        $newStatus = Laporan::normalizeStatus($data['status']);
+        $newNote = $data['catatan_admin'] ?? null;
+
+        if (!$this->statusTransitionAllowed($oldStatus, $newStatus)) {
+            return back()->withInput()->with('error', $this->transitionErrorMessage());
+        }
 
         $oldAttachment = $laporan->lampiran;
         $newAttachment = $request->file('lampiran_file')?->store('lampiran', 'public');
         $data['lampiran'] = $newAttachment ?? ($request->boolean('hapus_lampiran') ? null : $oldAttachment);
 
-        DB::transaction(function () use ($data, $laporan) {
+        DB::transaction(function () use ($data, $laporan, $newStatus) {
             $kegiatanData = [
                 'nama_kegiatan' => $data['nama_kegiatan'],
                 'tanggal_kegiatan' => $data['tanggal_kegiatan'],
@@ -243,11 +284,15 @@ class PortalController extends Controller
             $laporan->update([
                 'petugas_id' => $data['petugas_id'],
                 'isi_laporan' => $data['isi_laporan'],
-                'status' => $data['status'],
+                'status' => $newStatus,
                 'catatan_admin' => $data['catatan_admin'] ?? null,
                 'lampiran' => $data['lampiran'],
             ]);
         });
+
+        if ($oldStatus !== $newStatus || $oldNote !== $newNote) {
+            $this->recordHistory($request, $laporan, $oldStatus, $newStatus, $newNote);
+        }
 
         if ($oldAttachment && $oldAttachment !== $data['lampiran']) Storage::disk('public')->delete($oldAttachment);
         return redirect()->route('reports.archive')->with('success', 'Data laporan berhasil diperbarui.');
@@ -282,10 +327,25 @@ class PortalController extends Controller
     public function review(Request $request, Laporan $laporan)
     {
         $data = $request->validate([
-            'status' => ['required', Rule::in(['Lengkap', 'Perlu Diperbaiki', 'Ditolak', 'disetujui', 'perlu_diperbaiki'])],
-            'catatan_admin' => [Rule::requiredIf(in_array($request->input('status'), ['Perlu Diperbaiki', 'perlu_diperbaiki', 'Ditolak'], true)), 'nullable', 'string', 'max:5000'],
+            'status' => ['required', Rule::in(Laporan::STATUSES)],
+            'catatan_admin' => [Rule::requiredIf(in_array(Laporan::normalizeStatus($request->input('status')), [Laporan::STATUS_PERLU_DIPERBAIKI, Laporan::STATUS_DITOLAK], true)), 'nullable', 'string', 'max:5000'],
         ]);
-        $laporan->update($data);
+
+        $oldStatus = $laporan->status;
+        $newStatus = Laporan::normalizeStatus($data['status']);
+
+        if (!$this->statusTransitionAllowed($oldStatus, $newStatus)) {
+            return back()->with('error', $this->transitionErrorMessage());
+        }
+
+        DB::transaction(function () use ($request, $laporan, $oldStatus, $newStatus, $data) {
+            $laporan->update([
+                'status' => $newStatus,
+                'catatan_admin' => $data['catatan_admin'] ?? null,
+            ]);
+            $this->recordHistory($request, $laporan, $oldStatus, $newStatus, $data['catatan_admin'] ?? null);
+        });
+
         return back()->with('success', 'Status laporan berhasil diperbarui.');
     }
 
@@ -295,8 +355,49 @@ class PortalController extends Controller
             ['catatan_admin' => ['required', 'string', 'max:5000']],
             ['catatan_admin.required' => 'Tuliskan catatan agar karyawan tahu bagian yang perlu dilengkapi.']
         );
-        $laporan->update(['status' => 'Ditolak', 'catatan_admin' => $data['catatan_admin']]);
+
+        $oldStatus = $laporan->status;
+
+        if (!$this->statusTransitionAllowed($oldStatus, Laporan::STATUS_DITOLAK)) {
+            return back()->with('error', $this->transitionErrorMessage());
+        }
+
+        DB::transaction(function () use ($request, $laporan, $oldStatus, $data) {
+            $laporan->update(['status' => Laporan::STATUS_DITOLAK, 'catatan_admin' => $data['catatan_admin']]);
+            $this->recordHistory($request, $laporan, $oldStatus, Laporan::STATUS_DITOLAK, $data['catatan_admin']);
+        });
+
         return redirect()->route('reports.index')->with('success', 'Laporan ditolak dan dikembalikan kepada karyawan.');
+    }
+
+    /**
+     * Cegah lompatan alur: laporan yang sudah Lengkap tidak bisa langsung
+     * ditolak. Admin harus membukanya kembali lewat "Perlu Diperbaiki".
+     */
+    private function statusTransitionAllowed(?string $from, ?string $to): bool
+    {
+        return !(Laporan::normalizeStatus($from) === Laporan::STATUS_LENGKAP
+            && Laporan::normalizeStatus($to) === Laporan::STATUS_DITOLAK);
+    }
+
+    private function transitionErrorMessage(): string
+    {
+        return 'Laporan yang sudah Lengkap tidak dapat langsung ditolak. Ubah ke "Perlu Diperbaiki" terlebih dahulu.';
+    }
+
+    /**
+     * Catat setiap perubahan status agar bisa ditelusuri siapa mengubah apa
+     * dan kapan (temuan nomor 5).
+     */
+    private function recordHistory(Request $request, Laporan $laporan, ?string $oldStatus, ?string $newStatus, ?string $note): void
+    {
+        $laporan->riwayat()->create([
+            'status_lama' => Laporan::normalizeStatus($oldStatus),
+            'status_baru' => Laporan::normalizeStatus($newStatus),
+            'catatan' => $note,
+            'diubah_oleh' => $request->session()->get('name'),
+            'role' => $request->session()->get('role'),
+        ]);
     }
 
     public function employeeDashboard(Request $request)
@@ -307,7 +408,7 @@ class PortalController extends Controller
             'petugas' => $petugas,
             'totalKegiatan' => $laporan->count(),
             'totalLaporan' => $laporan->count(),
-            'menungguVerifikasi' => $laporan->whereIn('status', ['Menunggu Verifikasi', 'menunggu_verifikasi', 'Belum Diverifikasi'])->count(),
+            'menungguVerifikasi' => $laporan->filter(fn ($item) => $item->status === Laporan::STATUS_MENUNGGU)->count(),
             'laporanTerbaru' => $laporan->take(5),
         ]);
     }
@@ -336,6 +437,7 @@ class PortalController extends Controller
             'lampiran_file' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,doc,docx'],
             'hapus_lampiran' => ['nullable', 'boolean'],
         ]);
+        $oldStatus = $laporan->status;
         $oldAttachment = $laporan->lampiran;
         $newAttachment = $request->file('lampiran_file')?->store('lampiran', 'public');
         $attachment = $newAttachment ?? ($request->boolean('hapus_lampiran') ? null : $oldAttachment);
@@ -358,10 +460,11 @@ class PortalController extends Controller
             $laporan->update([
                 'isi_laporan' => $data['isi_laporan'],
                 'lampiran' => $attachment,
-                'status' => 'Menunggu Verifikasi',
+                'status' => Laporan::STATUS_MENUNGGU,
                 'catatan_admin' => null,
             ]);
         });
+        $this->recordHistory($request, $laporan, $oldStatus, Laporan::STATUS_MENUNGGU, null);
         if ($oldAttachment && $oldAttachment !== $attachment) Storage::disk('public')->delete($oldAttachment);
         return redirect()->route('employee.completed')->with('success', 'Laporan berhasil diperbarui dan dikirim kembali untuk verifikasi.');
     }
@@ -412,20 +515,21 @@ class PortalController extends Controller
         ]);
         $petugasId = $request->session()->get('user_id');
         $path = $request->file('lampiran_file')?->store('lampiran', 'public');
-        DB::transaction(function () use ($data, $petugasId, $path) {
+        DB::transaction(function () use ($request, $data, $petugasId, $path) {
             $kegiatan = Kegiatan::create([
                 'nama_kegiatan' => $data['nama_kegiatan'],
                 'tanggal_kegiatan' => $data['tanggal_kegiatan'],
                 'lokasi_kegiatan' => $data['lokasi_kegiatan'],
             ]);
-            Laporan::create([
+            $laporan = Laporan::create([
                 'kegiatan_id' => $kegiatan->id,
                 'petugas_id' => $petugasId,
                 'isi_laporan' => $data['isi_laporan'],
                 'lampiran' => $path,
-                'status' => 'Menunggu Verifikasi',
+                'status' => Laporan::STATUS_MENUNGGU,
                 'dibuat_pada' => now(),
             ]);
+            $this->recordHistory($request, $laporan, null, Laporan::STATUS_MENUNGGU, null);
         });
         return back()->with('success', 'Laporan berhasil dikirim.');
     }

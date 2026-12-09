@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v=5">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v=6">
 </head>
 <body class="login-page">
 <main class="login-layout">
@@ -37,6 +37,7 @@
                 <select name="role" required>
                     <option value="">Pilih peran</option>
                     <option value="admin" @selected(old('role') === 'admin')>Admin</option>
+                    <option value="verifikator" @selected(old('role') === 'verifikator')>Verifikator</option>
                     <option value="karyawan" @selected(old('role') === 'karyawan')>Karyawan</option>
                 </select>
             </label>

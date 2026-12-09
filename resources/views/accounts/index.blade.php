@@ -5,7 +5,7 @@
     <div>
         <span class="eyebrow">Administrasi</span>
         <h1>Kelola Akun</h1>
-        <p>Buat, ubah, nonaktifkan, atau hapus akun admin dan karyawan.</p>
+        <p>Buat, ubah, nonaktifkan, atau hapus akun admin dan verifikator.</p>
     </div>
     <div class="page-actions"><a class="button quiet" href="{{ route('dashboard') }}"><i class="bx bx-arrow-back"></i> Dashboard</a></div>
 </div>
@@ -25,7 +25,7 @@
             <label>Peran
                 <select name="role" required>
                     <option value="admin_biasa" @selected(old('role', $editAccount?->role) === 'admin_biasa')>Admin</option>
-                    <option value="verifikator" @selected(old('role', $editAccount?->role) === 'verifikator')>Karyawan</option>
+                    <option value="verifikator" @selected(old('role', $editAccount?->role) === 'verifikator')>Verifikator</option>
                 </select>
             </label>
             <div class="form-action">
@@ -50,7 +50,7 @@
                     <td><strong>{{ $account->nama }}</strong></td>
                     <td>{{ $account->username }}</td>
                     <td>{{ $account->nip ?: '—' }}</td>
-                    <td><span class="badge badge-info">{{ $account->role === 'verifikator' ? 'Karyawan' : 'Admin' }}</span></td>
+                    <td><span class="badge badge-info">{{ $account->role === 'verifikator' ? 'Verifikator' : 'Admin' }}</span></td>
                     <td><span class="badge {{ ($account->status ?? 'aktif') === 'aktif' ? 'status-active' : 'status-inactive' }}">{{ ucfirst($account->status ?? 'aktif') }}</span></td>
                     <td>
                         <div class="account-actions">
@@ -68,7 +68,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="empty">Belum ada akun admin atau karyawan.</td></tr>
+                <tr><td colspan="6" class="empty">Belum ada akun admin atau verifikator.</td></tr>
             @endforelse
             </tbody>
         </table>

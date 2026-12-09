@@ -65,7 +65,7 @@
             <a href="{{ route('staff.index') }}"><i class="bx bx-group"></i>Data Karyawan<span>Kelola akun dan biodata karyawan</span></a>
             <a href="{{ route('reports.index') }}"><i class="bx bx-inbox"></i>Penerimaan Laporan<span>Periksa dan verifikasi laporan masuk</span></a>
             <a href="{{ route('reports.archive') }}"><i class="bx bx-archive"></i>Data Laporan<span>Lihat arsip seluruh laporan</span></a>
-            <a href="{{ route('accounts.index') }}"><i class="bx bx-user-check"></i>Kelola Akun<span>Atur akun admin dan karyawan</span></a>
+            <a href="{{ route('accounts.index') }}"><i class="bx bx-user-check"></i>Kelola Akun<span>Atur akun admin dan verifikator</span></a>
         </nav>
     </div>
 </section>
